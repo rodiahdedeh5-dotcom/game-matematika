@@ -1,0 +1,941 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>Taman Data Run 3D - Matematika Kelas 6</title>
+    <!-- Tailwind CSS untuk UI yang responsif dan modern -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <!-- Three.js untuk grafis 3D -->
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+    <!-- Tone.js untuk efek suara game interaktif -->
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/tone/14.8.49/Tone.js"></script>
+    <!-- Font Fredoka untuk nuansa game edukasi yang ceria -->
+    <link href="https://fonts.googleapis.com/css2?family=Fredoka:wght@400;600;700&display=swap" rel="stylesheet">
+    <style>
+        body {
+            margin: 0;
+            overflow: hidden;
+            font-family: 'Fredoka', sans-serif;
+            background-color: #87CEEB;
+            touch-action: none; /* Mencegah scroll saat swipe di HP */
+            user-select: none;
+        }
+        #game-canvas {
+            position: absolute;
+            top: 0;
+            left: 0;
+            width: 100%;
+            height: 100%;
+            z-index: 1;
+        }
+        .ui-layer {
+            position: absolute;
+            top: 0;
+            left: 0;
+            width: 100%;
+            height: 100%;
+            z-index: 10;
+            pointer-events: none; /* Membiarkan klik/swipe tembus kecuali pada elemen interaktif */
+        }
+        .interactive {
+            pointer-events: auto;
+        }
+        /* Animasi tombol yang membal */
+        .btn-bounce {
+            transition: transform 0.1s ease, box-shadow 0.1s ease;
+        }
+        .btn-bounce:active {
+            transform: scale(0.95) translateY(2px);
+        }
+        /* Animasi untuk feedback benar/salah */
+        @keyframes popIn {
+            0% { transform: scale(0.5); opacity: 0; }
+            50% { transform: scale(1.15); opacity: 1; }
+            100% { transform: scale(1); opacity: 0; }
+        }
+        .animate-pop {
+            animation: popIn 1.2s ease-out forwards;
+        }
+        /* Bar chart styling */
+        .bar-fill {
+            transition: height 0.5s ease-out;
+        }
+    </style>
+</head>
+<body class="w-screen h-screen overflow-hidden">
+
+    <!-- Canvas 3D Three.js -->
+    <canvas id="game-canvas"></canvas>
+
+    <!-- Lapisan UI -->
+    <div id="ui-layer" class="ui-layer flex flex-col justify-between p-3 sm:p-5">
+        
+        <!-- HUD Atas (Tampil saat bermain) -->
+        <div id="hud" class="hidden flex-col gap-2 w-full max-w-4xl mx-auto">
+            <div class="flex justify-between items-center bg-white/85 backdrop-blur-md rounded-2xl p-2 sm:p-3 shadow-lg border-2 border-emerald-400">
+                <!-- Nyawa -->
+                <div class="flex items-center gap-1 sm:gap-2">
+                    <span class="text-xs sm:text-sm font-bold text-gray-600 hidden sm:inline">Nyawa:</span>
+                    <div id="lives-container" class="flex gap-1 text-xl sm:text-2xl">
+                        <span>❤️</span><span>❤️</span><span>❤️</span>
+                    </div>
+                </div>
+                <!-- Progress Soal -->
+                <div class="bg-emerald-100 text-emerald-800 px-3 py-1 rounded-xl font-bold text-xs sm:text-base border border-emerald-300">
+                    Soal <span id="q-progress">1</span> / 5
+                </div>
+                <!-- Skor -->
+                <div class="bg-amber-100 text-amber-800 px-3 py-1 rounded-xl font-bold text-xs sm:text-base border border-amber-300">
+                    Skor: <span id="score-display">0</span>
+                </div>
+            </div>
+
+            <!-- Panel Pertanyaan & Data (Tabel / Diagram Batang) -->
+            <div id="question-panel" class="bg-white/95 backdrop-blur-md rounded-2xl p-3 sm:p-4 shadow-xl border-4 border-sky-400 transition-all duration-300 transform opacity-100">
+                <div class="flex flex-col md:flex-row gap-3 items-center justify-between">
+                    <!-- Area Visualisasi Data (Tabel atau Diagram) -->
+                    <div id="data-visual" class="w-full md:w-1/2 bg-sky-50 rounded-xl p-2 border border-sky-200 flex justify-center items-center min-h-[110px] sm:min-h-[130px]">
+                        <!-- Diisi secara dinamis oleh JavaScript -->
+                    </div>
+                    <!-- Area Teks Soal & Pilihan Jalur -->
+                    <div class="w-full md:w-1/2 flex flex-col gap-2">
+                        <p id="question-text" class="text-sm sm:text-base font-bold text-gray-800 leading-tight text-center md:text-left">
+                            Memuat pertanyaan...
+                        </p>
+                        <div class="grid grid-cols-3 gap-2 mt-1">
+                            <div class="bg-rose-100 border-2 border-rose-400 rounded-xl p-1.5 text-center">
+                                <span class="block text-[10px] sm:text-xs font-bold text-rose-600">Jalur Kiri (A)</span>
+                                <span id="opt-a" class="text-xs sm:text-sm font-bold text-gray-800">-</span>
+                            </div>
+                            <div class="bg-amber-100 border-2 border-amber-400 rounded-xl p-1.5 text-center">
+                                <span class="block text-[10px] sm:text-xs font-bold text-amber-600">Tengah (B)</span>
+                                <span id="opt-b" class="text-xs sm:text-sm font-bold text-gray-800">-</span>
+                            </div>
+                            <div class="bg-blue-100 border-2 border-blue-400 rounded-xl p-1.5 text-center">
+                                <span class="block text-[10px] sm:text-xs font-bold text-blue-600">Kanan (C)</span>
+                                <span id="opt-c" class="text-xs sm:text-sm font-bold text-gray-800">-</span>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <!-- Feedback Floating Text (Benar / Salah) -->
+        <div id="feedback-container" class="flex-1 flex items-center justify-center pointer-events-none">
+            <div id="feedback-text" class="hidden text-4xl sm:text-6xl font-bold drop-shadow-[0_4px_4px_rgba(0,0,0,0.5)]"></div>
+        </div>
+
+        <!-- Kontrol Bawah (Tombol Kiri / Tengah / Kanan untuk Mobile & Mouse) -->
+        <div id="controls" class="hidden w-full max-w-md mx-auto pb-2 sm:pb-4 interactive">
+            <div class="grid grid-cols-3 gap-3">
+                <button id="btn-left" class="btn-bounce bg-rose-500 hover:bg-rose-600 text-white font-bold py-3 sm:py-4 rounded-2xl shadow-[0_6px_0_#9f1239] border-2 border-rose-300 text-base sm:text-lg flex flex-col items-center justify-center">
+                    <span>⬅️ A</span>
+                </button>
+                <button id="btn-center" class="btn-bounce bg-amber-500 hover:bg-amber-600 text-white font-bold py-3 sm:py-4 rounded-2xl shadow-[0_6px_0_#92400e] border-2 border-amber-300 text-base sm:text-lg flex flex-col items-center justify-center">
+                    <span>⬆️ B</span>
+                </button>
+                <button id="btn-right" class="btn-bounce bg-blue-500 hover:bg-blue-600 text-white font-bold py-3 sm:py-4 rounded-2xl shadow-[0_6px_0_#1e40af] border-2 border-blue-300 text-base sm:text-lg flex flex-col items-center justify-center">
+                    <span>C ➡️</span>
+                </button>
+            </div>
+            <p class="text-center text-white/90 text-xs font-semibold mt-2 drop-shadow">
+                Gunakan Tombol Panah (← ↓ → / A B C), Swipe, atau klik tombol di atas
+            </p>
+        </div>
+    </div>
+
+    <!-- Layar Awal (Start Screen) -->
+    <div id="start-screen" class="fixed inset-0 z-20 flex items-center justify-center bg-sky-900/40 backdrop-blur-sm p-4">
+        <div class="bg-white/95 rounded-3xl p-6 sm:p-8 max-w-md w-full text-center shadow-2xl border-4 border-emerald-400">
+            <div class="text-5xl mb-2">🌳🏃‍♂️📊</div>
+            <h1 class="text-3xl sm:text-4xl font-bold text-emerald-700 mb-2">Taman Data Run 3D</h1>
+            <p class="text-sm sm:text-base font-semibold text-sky-600 mb-4">Matematika Kelas 6 • Penyajian & Penafsiran Data</p>
+            
+            <div class="bg-emerald-50 rounded-2xl p-4 text-left text-sm text-gray-700 mb-6 border border-emerald-200 space-y-2">
+                <p>🎯 <b>Misi:</b> Jawab <b>5 pertanyaan</b> data tabel & diagram untuk meraih nilai <b>100</b>!</p>
+                <p>❤️ <b>Nyawa:</b> Kamu punya <b>3 nyawa</b>. Jika melewati gerbang yang salah, 1 nyawa hilang.</p>
+                <p>🎮 <b>Kontrol:</b> Pindah jalur ke <b>A (Kiri)</b>, <b>B (Tengah)</b>, atau <b>C (Kanan)</b> sebelum menabrak gerbang!</p>
+            </div>
+
+            <button id="btn-start" class="btn-bounce w-full bg-gradient-to-b from-emerald-400 to-emerald-600 hover:from-emerald-500 hover:to-emerald-700 text-white font-bold text-xl py-4 rounded-2xl shadow-[0_6px_0_#047857] border-2 border-emerald-200">
+                MULAI BERLARI!
+            </button>
+        </div>
+    </div>
+
+    <!-- Layar Selesai (Game Over / Victory) -->
+    <div id="end-screen" class="hidden fixed inset-0 z-20 flex items-center justify-center bg-sky-900/50 backdrop-blur-sm p-4">
+        <div class="bg-white/95 rounded-3xl p-6 sm:p-8 max-w-md w-full text-center shadow-2xl border-4 border-amber-400">
+            <div id="end-emoji" class="text-6xl mb-2">🏆</div>
+            <h2 id="end-title" class="text-3xl font-bold text-gray-800 mb-1">Permainan Selesai!</h2>
+            <p id="end-subtitle" class="text-gray-600 font-semibold mb-4">Kamu hebat!</p>
+
+            <div class="bg-amber-50 rounded-2xl p-4 mb-6 border-2 border-amber-200 flex justify-around items-center">
+                <div>
+                    <span class="block text-xs font-bold text-gray-500 uppercase">Nilai Akhir</span>
+                    <span id="final-score" class="text-4xl font-bold text-amber-600">100</span>
+                </div>
+                <div class="h-10 w-0.5 bg-amber-200"></div>
+                <div>
+                    <span class="block text-xs font-bold text-gray-500 uppercase">Sisa Nyawa</span>
+                    <span id="final-lives" class="text-2xl font-bold text-rose-500">3</span>
+                </div>
+            </div>
+
+            <button id="btn-restart" class="btn-bounce w-full bg-gradient-to-b from-sky-400 to-sky-600 hover:from-sky-500 hover:to-sky-700 text-white font-bold text-xl py-4 rounded-2xl shadow-[0_6px_0_#0369a1] border-2 border-sky-200">
+                MAIN LAGI
+            </button>
+        </div>
+    </div>
+
+    <script>
+        /**
+         * BANK SOAL MATEMATIKA KELAS 6 (Penyajian & Penafsiran Data)
+         * 5 Soal = Masing-masing bernilai 20 poin (Total = 100)
+         * Terdiri dari kombinasi Tabel dan Diagram Batang
+         */
+        const questions = [
+            {
+                type: 'table',
+                title: 'Jumlah Pengunjung Taman (Hari)',
+                headers: ['Hari', 'Jumlah'],
+                rows: [
+                    ['Senin', 30],
+                    ['Selasa', 45],
+                    ['Rabu', 25],
+                    ['Kamis', 60]
+                ],
+                text: 'Berdasarkan tabel di samping, pada hari apakah pengunjung taman PALING BANYAK?',
+                options: ['Selasa', 'Kamis', 'Senin'],
+                answer: 1 // Index 0 = A (Kiri), 1 = B (Tengah), 2 = C (Kanan)
+            },
+            {
+                type: 'bar',
+                title: 'Panen Buah di Kebun Taman (kg)',
+                labels: ['Apel', 'Jeruk', 'Mangga', 'Jambu'],
+                values: [20, 35, 15, 30],
+                max: 40,
+                colors: ['#f43f5e', '#f59e0b', '#10b981', '#3b82f6'],
+                text: 'Berapa SELISIH panen buah Jeruk dan Mangga berdasarkan diagram batang tersebut?',
+                options: ['15 kg', '25 kg', '20 kg'],
+                answer: 2 // 35 - 15 = 20 kg
+            },
+            {
+                type: 'table',
+                title: 'Hobi Siswa Kelas 6',
+                headers: ['Hobi', 'Siswa'],
+                rows: [
+                    ['Futsal', 12],
+                    ['Melukis', 8],
+                    ['Menari', 10],
+                    ['Membaca', 6]
+                ],
+                text: 'Berapa JUMLAH SELURUH siswa kelas 6 pada tabel data tersebut?',
+                options: ['36 siswa', '34 siswa', '38 siswa'],
+                answer: 0 // 12+8+10+6 = 36
+            },
+            {
+                type: 'bar',
+                title: 'Nilai Ulangan Matematika',
+                labels: ['70', '80', '90', '100'],
+                values: [4, 8, 6, 2],
+                max: 10,
+                colors: ['#8b5cf6', '#06b6d4', '#10b981', '#f59e0b'],
+                text: 'Berapa banyak siswa yang mendapat nilai DI ATAS 80?',
+                options: ['6 siswa', '8 siswa', '10 siswa'],
+                answer: 1 // Nilai 90 (6) + 100 (2) = 8 siswa
+            },
+            {
+                type: 'table',
+                title: 'Jumlah Bunga yang Ditanam',
+                headers: ['Bunga', 'Jumlah'],
+                rows: [
+                    ['Mawar', 15],
+                    ['Melati', 20],
+                    ['Anggrek', 10],
+                    ['Tulip', 15]
+                ],
+                text: 'Berapa RATA-RATA jumlah setiap jenis bunga pada tabel di samping?',
+                options: ['12 bunga', '16 bunga', '15 bunga'],
+                answer: 2 // (15+20+10+15) / 4 = 60 / 4 = 15
+            }
+        ];
+
+        // State Game
+        let gameState = 'START'; // START, PLAYING, ENDED
+        let currentQuestionIndex = 0;
+        let score = 0;
+        let lives = 3;
+        let currentLane = 1; // 0 = Kiri (A), 1 = Tengah (B), 2 = Kanan (C)
+        const lanePositions = [-3.2, 0, 3.2];
+        let speed = 13; // Kecepatan lari
+
+        // Variabel Three.js
+        let scene, camera, renderer;
+        let playerGroup, leftLeg, rightLeg, leftArm, rightArm;
+        let gateGroup = null;
+        let environmentObjects = [];
+        let groundTiles = [];
+        let clouds = [];
+        let clock;
+        let runTime = 0;
+        let synth = null;
+        const canvas = document.getElementById('game-canvas');
+        const startScreen = document.getElementById('start-screen');
+        const endScreen = document.getElementById('end-screen');
+        const hud = document.getElementById('hud');
+        const controls = document.getElementById('controls');
+        const feedbackText = document.getElementById('feedback-text');
+
+        /**
+         * Inisialisasi Scene 3D Nuansa Taman
+         */
+        function initThreeJS() {
+            scene = new THREE.Scene();
+            scene.background = new THREE.Color(0x87CEEB); // Langit biru cerah
+            scene.fog = new THREE.Fog(0x87CEEB, 25, 85); // Kabut lembut agar ujung taman menyatu dengan langit
+
+            // Kamera di belakang atas pemain (ala Subway Surfers)
+            camera = new THREE.PerspectiveCamera(60, window.innerWidth / window.innerHeight, 0.1, 150);
+            camera.position.set(0, 6.5, 11);
+            camera.lookAt(0, 1.5, -10);
+
+            renderer = new THREE.WebGLRenderer({ canvas: canvas, antialias: true });
+            renderer.setSize(window.innerWidth, window.innerHeight);
+            renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+            renderer.shadowMap.enabled = true;
+            renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+
+            // Pencahayaan cerah taman
+            const ambientLight = new THREE.AmbientLight(0xffffff, 0.65);
+            scene.add(ambientLight);
+
+            const sunLight = new THREE.DirectionalLight(0xfff5e0, 0.9);
+            sunLight.position.set(15, 30, 15);
+            sunLight.castShadow = true;
+            sunLight.shadow.camera.left = -20;
+            sunLight.shadow.camera.right = 20;
+            sunLight.shadow.camera.top = 20;
+            sunLight.shadow.camera.bottom = -20;
+            scene.add(sunLight);
+
+            clock = new THREE.Clock();
+
+            // Buat Jalanan Taman & Rumput
+            createGround();
+            // Buat Dekorasi Taman (Pohon, Semak, Bunga, Pagar)
+            createParkDecorations();
+            // Buat Awan di Langit Taman
+            createClouds();
+            // Buat Karakter Pemain 3D
+            createPlayer();
+
+            window.addEventListener('resize', onWindowResize);
+        }
+
+        /**
+         * Inisialisasi efek suara sederhana menggunakan Tone.js
+         */
+        function initAudio() {
+            if (!synth && typeof Tone !== 'undefined') {
+                synth = new Tone.PolySynth(Tone.Synth).toDestination();
+            }
+            if (typeof Tone !== 'undefined' && Tone.context.state !== 'running') {
+                Tone.start();
+            }
+        }
+
+        function playSound(type) {
+            if (!synth) return;
+            try {
+                if (type === 'move') {
+                    synth.triggerAttackRelease('C5', '0.05s');
+                } else if (type === 'correct') {
+                    synth.triggerAttackRelease(['C5', 'E5', 'G5'], '0.2s');
+                } else if (type === 'wrong') {
+                    synth.triggerAttackRelease(['G3', 'F#3'], '0.25s');
+                } else if (type === 'win') {
+                    synth.triggerAttackRelease(['C5', 'E5', 'G5', 'C6'], '0.5s');
+                }
+            } catch (e) {
+                // Abaikan error audio jika browser memblokir autoplay
+            }
+        }
+
+        /**
+         * Membuat lintasan lari (jalan setapak & rumput hijau taman)
+         */
+        function createGround() {
+            const tileGeo = new THREE.PlaneGeometry(100, 20);
+            const grassMat = new THREE.MeshStandardMaterial({ color: 0x4ade80 });
+            const pathGeo = new THREE.PlaneGeometry(11.5, 20);
+            const pathMat = new THREE.MeshStandardMaterial({ color: 0xfde68a });
+            const lineGeo = new THREE.PlaneGeometry(0.25, 20);
+            const lineMat = new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.7 });
+
+            for (let i = 0; i < 8; i++) {
+                const tileGroup = new THREE.Group();
+
+                // Hamparan rumput hijau taman
+                const grass = new THREE.Mesh(tileGeo, grassMat);
+                grass.rotation.x = -Math.PI / 2;
+                grass.receiveShadow = true;
+                tileGroup.add(grass);
+
+                // Jalan setapak 3 jalur
+                const path = new THREE.Mesh(pathGeo, pathMat);
+                path.rotation.x = -Math.PI / 2;
+                path.position.y = 0.02;
+                path.receiveShadow = true;
+                tileGroup.add(path);
+
+                // Garis pemisah jalur A | B | C
+                [-1.6, 1.6].forEach(xPos => {
+                    const line = new THREE.Mesh(lineGeo, lineMat);
+                    line.rotation.x = -Math.PI / 2;
+                    line.position.set(xPos, 0.03, 0);
+                    tileGroup.add(line);
+                });
+
+                tileGroup.position.z = 20 - i * 20;
+                scene.add(tileGroup);
+                groundTiles.push(tileGroup);
+            }
+        }
+
+        /**
+         * Membuat awan putih lembut di langit taman
+         */
+        function createClouds() {
+            const cloudMat = new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.85 });
+            const puffGeo = new THREE.SphereGeometry(2.5, 8, 8);
+
+            for (let i = 0; i < 10; i++) {
+                const cloud = new THREE.Group();
+                const puffs = 3 + Math.floor(Math.random() * 2);
+                for (let j = 0; j < puffs; j++) {
+                    const puff = new THREE.Mesh(puffGeo, cloudMat);
+                    puff.position.set(j * 2.2, Math.random() * 0.8, Math.random() * 1.2);
+                    puff.scale.set(1 + Math.random() * 0.4, 0.7 + Math.random() * 0.3, 0.8);
+                    cloud.add(puff);
+                }
+                cloud.position.set(
+                    (Math.random() - 0.5) * 90,
+                    22 + Math.random() * 10,
+                    -20 - Math.random() * 100
+                );
+                scene.add(cloud);
+                clouds.push(cloud);
+            }
+        }
+
+        /**
+         * Membuat pohon, bunga, dan pagar kayu di sisi kiri & kanan lintasan
+         */
+        function createParkDecorations() {
+            const trunkGeo = new THREE.CylinderGeometry(0.3, 0.45, 2.5, 6);
+            const trunkMat = new THREE.MeshStandardMaterial({ color: 0x7c4a21 });
+            const foliageGeo = new THREE.DodecahedronGeometry(1.8, 0);
+            const foliageColors = [0x22c55e, 0x16a34a, 0x4ade80];
+            
+            const flowerColors = [0xf43f5e, 0xfbbf24, 0xec4899, 0xa855f7];
+            const flowerGeo = new THREE.SphereGeometry(0.25, 6, 6);
+            const fencePostGeo = new THREE.BoxGeometry(0.25, 1.2, 0.25);
+            const fenceRailGeo = new THREE.BoxGeometry(0.15, 0.15, 6);
+            const fenceMat = new THREE.MeshStandardMaterial({ color: 0xd6a674 });
+
+            for (let z = 10; z > -130; z -= 8) {
+                [-1, 1].forEach(side => {
+                    const group = new THREE.Group();
+                    
+                    // Pagar kayu pembatas jalur
+                    const post = new THREE.Mesh(fencePostGeo, fenceMat);
+                    post.position.set(side * 6.3, 0.6, 0);
+                    post.castShadow = true;
+                    group.add(post);
+
+                    const rail = new THREE.Mesh(fenceRailGeo, fenceMat);
+                    rail.position.set(side * 6.3, 0.9, 0);
+                    group.add(rail);
+
+                    // Pohon taman
+                    const tree = new THREE.Group();
+                    const trunk = new THREE.Mesh(trunkGeo, trunkMat);
+                    trunk.position.y = 1.25;
+                    trunk.castShadow = true;
+                    tree.add(trunk);
+
+                    const fMat = new THREE.MeshStandardMaterial({ 
+                        color: foliageColors[Math.floor(Math.random() * foliageColors.length)],
+                        flatShading: true 
+                    });
+                    const leaves = new THREE.Mesh(foliageGeo, fMat);
+                    leaves.position.y = 3.2;
+                    leaves.scale.set(1 + Math.random()*0.3, 1 + Math.random()*0.3, 1 + Math.random()*0.3);
+                    leaves.castShadow = true;
+                    tree.add(leaves);
+
+                    const xOffset = side * (9 + Math.random() * 6);
+                    tree.position.set(xOffset, 0, (Math.random() - 0.5) * 4);
+                    group.add(tree);
+
+                    // Bunga warna-warni di dekat pagar
+                    for (let f = 0; f < 3; f++) {
+                        const flowerMat = new THREE.MeshStandardMaterial({ 
+                            color: flowerColors[Math.floor(Math.random() * flowerColors.length)] 
+                        });
+                        const flower = new THREE.Mesh(flowerGeo, flowerMat);
+                        flower.position.set(
+                            side * (7.2 + Math.random() * 1.5),
+                            0.25,
+                            (Math.random() - 0.5) * 5
+                        );
+                        group.add(flower);
+                    }
+
+                    group.position.z = z;
+                    scene.add(group);
+                    environmentObjects.push(group);
+                });
+            }
+        }
+
+        /**
+         * Membuat Karakter Pemain (Siswa ceria yang berlari)
+         */
+        function createPlayer() {
+            playerGroup = new THREE.Group();
+
+            // Badan (Kemeja Putih/Biru SD)
+            const bodyGeo = new THREE.BoxGeometry(0.9, 1.1, 0.5);
+            const bodyMat = new THREE.MeshStandardMaterial({ color: 0xffffff });
+            const body = new THREE.Mesh(bodyGeo, bodyMat);
+            body.position.y = 1.45;
+            body.castShadow = true;
+            playerGroup.add(body);
+
+            // Ransel sekolah (Merah)
+            const bagGeo = new THREE.BoxGeometry(0.7, 0.8, 0.3);
+            const bagMat = new THREE.MeshStandardMaterial({ color: 0xef4444 });
+            const bag = new THREE.Mesh(bagGeo, bagMat);
+            bag.position.set(0, 1.5, 0.35);
+            bag.castShadow = true;
+            playerGroup.add(bag);
+
+            // Kepala
+            const headGeo = new THREE.SphereGeometry(0.42, 16, 16);
+            const skinMat = new THREE.MeshStandardMaterial({ color: 0xfcd5b5 });
+            const head = new THREE.Mesh(headGeo, skinMat);
+            head.position.y = 2.35;
+            head.castShadow = true;
+            playerGroup.add(head);
+
+            // Topi merah SD
+            const capGeo = new THREE.CylinderGeometry(0.44, 0.44, 0.25, 16);
+            const capMat = new THREE.MeshStandardMaterial({ color: 0xdc2626 });
+            const cap = new THREE.Mesh(capGeo, capMat);
+            cap.position.y = 2.6;
+            playerGroup.add(cap);
+
+            // Kaki (Celana merah SD)
+            const legGeo = new THREE.BoxGeometry(0.32, 0.9, 0.32);
+            const legMat = new THREE.MeshStandardMaterial({ color: 0xdc2626 });
+            
+            leftLeg = new THREE.Mesh(legGeo, legMat);
+            leftLeg.position.set(-0.22, 0.45, 0);
+            leftLeg.castShadow = true;
+            playerGroup.add(leftLeg);
+
+            rightLeg = new THREE.Mesh(legGeo, legMat);
+            rightLeg.position.set(0.22, 0.45, 0);
+            rightLeg.castShadow = true;
+            playerGroup.add(rightLeg);
+
+            // Tangan
+            const armGeo = new THREE.BoxGeometry(0.24, 0.85, 0.24);
+            leftArm = new THREE.Mesh(armGeo, skinMat);
+            leftArm.position.set(-0.62, 1.45, 0);
+            playerGroup.add(leftArm);
+
+            rightArm = new THREE.Mesh(armGeo, skinMat);
+            rightArm.position.set(0.62, 1.45, 0);
+            playerGroup.add(rightArm);
+
+            playerGroup.position.set(lanePositions[currentLane], 0, 0);
+            scene.add(playerGroup);
+        }
+
+        /**
+         * Membuat tekstur teks 2D untuk ditempelkan pada gerbang 3D
+         */
+        function createLabelTexture(letter, bgColor) {
+            const c = document.createElement('canvas');
+            c.width = 256;
+            c.height = 256;
+            const ctx = c.getContext('2d');
+
+            // Latar belakang berwarna dengan sudut membulat
+            ctx.fillStyle = bgColor;
+            ctx.fillRect(0, 0, 256, 256);
+
+            // Bingkai putih
+            ctx.strokeStyle = '#ffffff';
+            ctx.lineWidth = 16;
+            ctx.strokeRect(8, 8, 240, 240);
+
+            // Huruf A / B / C
+            ctx.fillStyle = '#ffffff';
+            ctx.font = 'bold 140px Fredoka, Arial, sans-serif';
+            ctx.textAlign = 'center';
+            ctx.textBaseline = 'middle';
+            ctx.fillText(letter, 128, 138);
+
+            const texture = new THREE.CanvasTexture(c);
+            return texture;
+        }
+
+        /**
+         * Memunculkan Gerbang Jawaban 3D (Jalur A, B, C) di kejauhan
+         */
+        function spawnAnswerGate() {
+            if (gateGroup) {
+                scene.remove(gateGroup);
+            }
+            gateGroup = new THREE.Group();
+            gateGroup.position.z = -75; // Mulai dari jauh agar pemain sempat membaca soal
+
+            const labels = ['A', 'B', 'C'];
+            const colors = ['#f43f5e', '#f59e0b', '#3b82f6'];
+
+            for (let i = 0; i < 3; i++) {
+                const arch = new THREE.Group();
+                arch.position.x = lanePositions[i];
+
+                // Tiang kiri & kanan gerbang
+                const pillarGeo = new THREE.BoxGeometry(0.35, 3.8, 0.35);
+                const pillarMat = new THREE.MeshStandardMaterial({ color: 0xffffff });
+                const leftP = new THREE.Mesh(pillarGeo, pillarMat);
+                leftP.position.set(-1.3, 1.9, 0);
+                arch.add(leftP);
+
+                const rightP = new THREE.Mesh(pillarGeo, pillarMat);
+                rightP.position.set(1.3, 1.9, 0);
+                arch.add(rightP);
+
+                // Panel atas dengan huruf A, B, atau C
+                const boardGeo = new THREE.BoxGeometry(2.8, 1.5, 0.3);
+                const boardMat = new THREE.MeshBasicMaterial({ map: createLabelTexture(labels[i], colors[i]) });
+                const board = new THREE.Mesh(boardGeo, boardMat);
+                board.position.set(0, 3.8, 0);
+                arch.add(board);
+
+                // Tirai cahaya transparan di dalam gerbang
+                const curtainGeo = new THREE.PlaneGeometry(2.3, 3.0);
+                const curtainMat = new THREE.MeshBasicMaterial({ 
+                    color: colors[i], 
+                    transparent: true, 
+                    opacity: 0.25, 
+                    side: THREE.DoubleSide 
+                });
+                const curtain = new THREE.Mesh(curtainGeo, curtainMat);
+                curtain.position.set(0, 1.5, 0);
+                arch.add(curtain);
+
+                gateGroup.add(arch);
+            }
+
+            scene.add(gateGroup);
+        }
+
+        /**
+         * Menampilkan soal & visualisasi Tabel / Diagram Batang di UI
+         */
+        function renderQuestion() {
+            const q = questions[currentQuestionIndex];
+            document.getElementById('q-progress').innerText = currentQuestionIndex + 1;
+            document.getElementById('question-text').innerText = q.text;
+            document.getElementById('opt-a').innerText = q.options[0];
+            document.getElementById('opt-b').innerText = q.options[1];
+            document.getElementById('opt-c').innerText = q.options[2];
+
+            const visualContainer = document.getElementById('data-visual');
+            if (q.type === 'table') {
+                // Render Tabel HTML yang rapi
+                let html = `<div class="w-full">
+                    <div class="text-[11px] sm:text-xs font-bold text-center text-sky-800 mb-1">${q.title}</div>
+                    <table class="w-full text-xs sm:text-sm border-collapse bg-white rounded-lg overflow-hidden shadow-sm">
+                        <thead class="bg-sky-500 text-white">
+                            <tr>
+                                <th class="py-1 px-2 border border-sky-400">${q.headers[0]}</th>
+                                <th class="py-1 px-2 border border-sky-400">${q.headers[1]}</th>
+                            </tr>
+                        </thead>
+                        <tbody>`;
+                q.rows.forEach((row, idx) => {
+                    const bg = idx % 2 === 0 ? 'bg-white' : 'bg-sky-50';
+                    html += `<tr class="${bg}">
+                        <td class="py-0.5 px-2 border border-sky-200 font-semibold text-gray-700 text-center">${row[0]}</td>
+                        <td class="py-0.5 px-2 border border-sky-200 font-bold text-sky-700 text-center">${row[1]}</td>
+                    </tr>`;
+                });
+                html += `</tbody></table></div>`;
+                visualContainer.innerHTML = html;
+            } else {
+                // Render Diagram Batang CSS yang responsif
+                let html = `<div class="w-full flex flex-col items-center">
+                    <div class="text-[11px] sm:text-xs font-bold text-center text-sky-800 mb-2">${q.title}</div>
+                    <div class="w-full flex items-end justify-around h-24 sm:h-28 px-2 pb-1 border-b-2 border-l-2 border-gray-400 bg-white rounded-tr-lg">`;
+                
+                q.labels.forEach((label, idx) => {
+                    const val = q.values[idx];
+                    const heightPct = Math.round((val / q.max) * 100);
+                    html += `<div class="flex flex-col items-center justify-end h-full w-1/5">
+                        <span class="text-[10px] sm:text-xs font-bold text-gray-700 mb-0.5">${val}</span>
+                        <div class="bar-fill w-full rounded-t-md shadow-sm" style="height: ${heightPct}%; background-color: ${q.colors[idx]};"></div>
+                    </div>`;
+                });
+
+                html += `</div><div class="w-full flex justify-around px-2 mt-1">`;
+                q.labels.forEach(label => {
+                    html += `<span class="text-[10px] sm:text-xs font-bold text-gray-600 w-1/5 text-center truncate">${label}</span>`;
+                });
+                html += `</div></div>`;
+                visualContainer.innerHTML = html;
+            }
+        }
+
+        /**
+         * Menampilkan efek teks melayang (Benar / Salah)
+         */
+        function showFeedback(isCorrect) {
+            feedbackText.classList.remove('hidden', 'animate-pop', 'text-emerald-400', 'text-rose-500');
+            void feedbackText.offsetWidth; // Trigger reflow untuk reset animasi
+            if (isCorrect) {
+                feedbackText.innerText = 'BENAR! +20';
+                feedbackText.classList.add('text-emerald-400', 'animate-pop');
+            } else {
+                feedbackText.innerText = 'SALAH! -1 ❤️';
+                feedbackText.classList.add('text-rose-500', 'animate-pop');
+            }
+        }
+
+        /**
+         * Update tampilan nyawa (hati) di HUD
+         */
+        function updateLivesUI() {
+            const container = document.getElementById('lives-container');
+            container.innerHTML = '';
+            for (let i = 0; i < 3; i++) {
+                const heart = document.createElement('span');
+                heart.innerText = i < lives ? '❤️' : '🖤';
+                container.appendChild(heart);
+            }
+        }
+
+        /**
+         * Memulai / Mengulang Game
+         */
+        function startGame() {
+            initAudio();
+            gameState = 'PLAYING';
+            currentQuestionIndex = 0;
+            score = 0;
+            lives = 3;
+            currentLane = 1;
+            playerGroup.position.x = lanePositions[currentLane];
+
+            document.getElementById('score-display').innerText = score;
+            updateLivesUI();
+
+            startScreen.classList.add('hidden');
+            endScreen.classList.add('hidden');
+            hud.classList.remove('hidden');
+            hud.classList.add('flex');
+            controls.classList.remove('hidden');
+
+            renderQuestion();
+            spawnAnswerGate();
+        }
+
+        /**
+         * Mengakhiri Game (Menang / Kalah)
+         */
+        function endGame() {
+            gameState = 'ENDED';
+            hud.classList.add('hidden');
+            controls.classList.add('hidden');
+            endScreen.classList.remove('hidden');
+
+            document.getElementById('final-score').innerText = score;
+            document.getElementById('final-lives').innerText = lives;
+
+            const endEmoji = document.getElementById('end-emoji');
+            const endTitle = document.getElementById('end-title');
+            const endSubtitle = document.getElementById('end-subtitle');
+
+            if (score === 100) {
+                playSound('win');
+                endEmoji.innerText = '🏆';
+                endTitle.innerText = 'Sempurna! Nilai 100!';
+                endSubtitle.innerText = 'Kamu ahli menafsirkan tabel dan diagram!';
+            } else if (lives > 0) {
+                endEmoji.innerText = '🎉';
+                endTitle.innerText = 'Hebat! Selesai!';
+                endSubtitle.innerText = 'Ayo coba lagi untuk meraih nilai 100!';
+            } else {
+                endEmoji.innerText = '💪';
+                endTitle.innerText = 'Nyawa Habis!';
+                endSubtitle.innerText = 'Jangan menyerah, baca data dengan teliti ya!';
+            }
+        }
+
+        /**
+         * Pindah jalur pemain
+         */
+        function setLane(laneIndex) {
+            if (gameState !== 'PLAYING') return;
+            const newLane = Math.max(0, Math.min(2, laneIndex));
+            if (newLane !== currentLane) {
+                currentLane = newLane;
+                playSound('move');
+            }
+        }
+
+        /**
+         * Loop Animasi Utama 3D
+         */
+        function animate() {
+            requestAnimationFrame(animate);
+
+            const delta = Math.min(clock.getDelta(), 0.1);
+
+            if (gameState === 'PLAYING' || gameState === 'START') {
+                runTime += delta * 10;
+
+                // Gerakkan lintasan rumput/jalan agar terasa berlari maju
+                const moveDist = speed * delta;
+                groundTiles.forEach(tile => {
+                    tile.position.z += moveDist;
+                    if (tile.position.z > 30) {
+                        tile.position.z -= 160;
+                    }
+                });
+
+                // Gerakkan pohon, pagar, bunga
+                environmentObjects.forEach(obj => {
+                    obj.position.z += moveDist;
+                    if (obj.position.z > 20) {
+                        obj.position.z -= 136;
+                    }
+                });
+
+                // Gerakkan awan pelan di langit
+                clouds.forEach(cloud => {
+                    cloud.position.z += moveDist * 0.15;
+                    if (cloud.position.z > 20) {
+                        cloud.position.z = -120;
+                    }
+                });
+                // Animasi lari karakter (kaki & tangan mengayun)
+                leftLeg.rotation.x = Math.sin(runTime) * 0.7;
+                rightLeg.rotation.x = -Math.sin(runTime) * 0.7;
+                leftArm.rotation.x = -Math.sin(runTime) * 0.7;
+                rightArm.rotation.x = Math.sin(runTime) * 0.7;
+                playerGroup.position.y = Math.abs(Math.sin(runTime)) * 0.15;
+
+                // Perpindahan jalur yang mulus (Lerp)
+                const targetX = lanePositions[currentLane];
+                playerGroup.position.x += (targetX - playerGroup.position.x) * Math.min(1, delta * 12);
+
+                // Logika Gerbang Pertanyaan saat bermain
+                if (gameState === 'PLAYING' && gateGroup) {
+                    gateGroup.position.z += moveDist;
+
+                    // Deteksi saat pemain melewati gerbang (z mendekati 0)
+                    if (gateGroup.position.z >= 0) {
+                        const q = questions[currentQuestionIndex];
+                        const isCorrect = (currentLane === q.answer);
+
+                        if (isCorrect) {
+                            score += 20;
+                            document.getElementById('score-display').innerText = score;
+                            showFeedback(true);
+                            playSound('correct');
+                        } else {
+                            lives -= 1;
+                            updateLivesUI();
+                            showFeedback(false);
+                            playSound('wrong');
+                        }
+
+                        // Hapus gerbang saat ini
+                        scene.remove(gateGroup);
+                        gateGroup = null;
+
+                        // Cek apakah game berakhir (Nyawa habis atau 5 soal selesai)
+                        if (lives <= 0 || currentQuestionIndex >= questions.length - 1) {
+                            setTimeout(endGame, 800);
+                        } else {
+                            currentQuestionIndex++;
+                            renderQuestion();
+                            spawnAnswerGate();
+                        }
+                    }
+                }
+            }
+
+            renderer.render(scene, camera);
+        }
+
+        /**
+         * Menyesuaikan ukuran canvas saat layar di-resize
+         */
+        function onWindowResize() {
+            camera.aspect = window.innerWidth / window.innerHeight;
+            camera.updateProjectionMatrix();
+            renderer.setSize(window.innerWidth, window.innerHeight);
+        }
+
+        // --- Event Listener Kontrol ---
+        document.getElementById('btn-start').addEventListener('click', startGame);
+        document.getElementById('btn-restart').addEventListener('click', startGame);
+
+        document.getElementById('btn-left').addEventListener('click', () => setLane(0));
+        document.getElementById('btn-center').addEventListener('click', () => setLane(1));
+        document.getElementById('btn-right').addEventListener('click', () => setLane(2));
+
+        // Kontrol Keyboard
+        window.addEventListener('keydown', (e) => {
+            if (gameState !== 'PLAYING') return;
+            if (e.key === 'ArrowLeft' || e.key.toLowerCase() === 'a') setLane(currentLane - 1);
+            if (e.key === 'ArrowRight' || e.key.toLowerCase() === 'd') setLane(currentLane + 1);
+            if (e.key === 'ArrowUp' || e.key === 'ArrowDown' || e.key.toLowerCase() === 'b') setLane(1);
+            if (e.key.toLowerCase() === 'c') setLane(2);
+        });
+
+        // Kontrol Swipe untuk Layar Sentuh (HP/Tablet)
+        let touchStartX = 0;
+        window.addEventListener('touchstart', (e) => {
+            touchStartX = e.changedTouches[0].screenX;
+        }, { passive: true });
+
+        window.addEventListener('touchend', (e) => {
+            if (gameState !== 'PLAYING') return;
+            const touchEndX = e.changedTouches[0].screenX;
+            const diffX = touchEndX - touchStartX;
+            if (Math.abs(diffX) > 40) {
+                if (diffX < 0) setLane(currentLane - 1); // Swipe kiri
+                else setLane(currentLane + 1); // Swipe kanan
+            }
+        }, { passive: true });
+
+        // Mulai aplikasi setelah halaman dimuat penuh
+        window.onload = function () {
+            initThreeJS();
+            animate();
+        };
+    </script>
+</body>
+</html>
